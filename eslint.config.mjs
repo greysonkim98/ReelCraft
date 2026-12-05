@@ -6,6 +6,8 @@ export default tseslint.config(
     ignores: [
       '**/dist/**',
       '**/.next/**',
+      // `next dev` builds here (distDir in frontend/next.config.js) so it does not clobber `.next`.
+      '**/.next-dev/**',
       '**/node_modules/**',
       'frontend/public/**',
       'frontend/out/**',

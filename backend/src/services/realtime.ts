@@ -107,8 +107,49 @@ export function attachRealtime(
     }
   });
 
-  const sendThread = (thread: ChatThread) =>
-    io.to([room(thread.uid), STAFF_ROOM]).emit('chat:thread', thread);
+  /**
+   * Delivers to the staff room, re-checking every recipient's stored role first: a socket keeps its
+   * room membership until it sends something, so a role removed (or an account suspended) while a
+   * console sits open would otherwise keep receiving other users' messages. Demoted sockets leave the
+   * room; restricted accounts are disconnected. If the profile cannot be read, nothing is sent
+   * (fail closed).
+   */
+  const emitToStaff = async (event: string, payload: unknown) => {
+    const sockets = await io.in(STAFF_ROOM).fetchSockets();
+    const roles = new Map<string, Promise<Role | 'restricted' | 'unknown'>>();
+    const current = (uid: string) => {
+      let role = roles.get(uid);
+      if (!role) {
+        role = roleOf(uid).catch((err: unknown) =>
+          err instanceof AppError && ['ACCOUNT_SUSPENDED', 'ACCOUNT_DELETED'].includes(err.code)
+            ? ('restricted' as const)
+            : ('unknown' as const),
+        );
+        roles.set(uid, role);
+      }
+      return role;
+    };
+    await Promise.all(
+      sockets.map(async (s) => {
+        const role = await current((s.data.user as AuthUser).uid);
+        if (role === 'restricted') return s.disconnect(true);
+        if (role === 'unknown') return;
+        if (!STAFF_ROLES.includes(role)) {
+          s.data.role = role;
+          return s.leave(STAFF_ROOM);
+        }
+        s.emit(event, payload);
+      }),
+    );
+  };
+
+  /** The conversation's own user (all devices) plus every current staff member. */
+  const deliver = async (threadUid: string, event: string, payload: unknown) => {
+    // A staff member's own conversation would reach their socket twice; the client dedupes by id.
+    io.to(room(threadUid)).emit(event, payload);
+    await emitToStaff(event, payload);
+  };
+  const sendThread = (thread: ChatThread) => deliver(thread.uid, 'chat:thread', thread);
 
   io.on('connection', (socket: Socket) => {
     const user = socket.data.user as AuthUser;
@@ -158,7 +199,9 @@ export function attachRealtime(
       }
       const role = await roleOf(user.uid);
       socket.data.role = role;
-      if (!STAFF_ROLES.includes(role)) void socket.leave(STAFF_ROOM);
+      // Follow role changes both ways: removed staff leave the room, restored staff rejoin it.
+      if (STAFF_ROLES.includes(role)) void socket.join(STAFF_ROOM);
+      else void socket.leave(STAFF_ROOM);
       return role;
     };
 
@@ -249,8 +292,8 @@ export function attachRealtime(
           text: parsed.data.text,
           userEmail,
         });
-        io.to([room(threadUid), STAFF_ROOM]).emit('chat:message', message);
-        sendThread(thread);
+        await deliver(threadUid, 'chat:message', message);
+        await sendThread(thread);
         ack?.({ ok: true, message });
       } catch (err) {
         fail(err, ack, 'chat message');
@@ -269,7 +312,7 @@ export function attachRealtime(
         const threadUid = asStaff ? parsed.data.threadUid! : user.uid;
         touch();
         const thread = await deps.chat.markRead(threadUid, asStaff ? 'staff' : 'user');
-        if (thread) sendThread(thread);
+        if (thread) await sendThread(thread);
         ack?.({ ok: true });
       } catch (err) {
         fail(err, ack, 'chat read');

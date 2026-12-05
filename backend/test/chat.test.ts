@@ -197,6 +197,41 @@ describe('support chat over Socket.IO', () => {
     expect(seen).toHaveLength(0); // removed from the staff room
   });
 
+  it('stops delivering to a demoted staff socket that only listens', async () => {
+    const [alice, admin] = await Promise.all([join('alice'), join('root')]);
+    const seen: ChatMessage[] = [];
+    admin.on('chat:message', (m: ChatMessage) => seen.push(m));
+    await send(alice, { text: 'before' });
+    await vi.waitFor(() => expect(seen.map((m) => m.text)).toEqual(['before']));
+
+    users.all.set('root', { role: 'user', email: 'root@example.com' }); // demoted; the socket sends nothing
+    const threads: ChatThread[] = [];
+    admin.on('chat:thread', (t: ChatThread) => threads.push(t));
+    await send(alice, { text: 'after demotion' });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(seen.map((m) => m.text)).toEqual(['before']);
+    expect(threads).toHaveLength(0);
+    expect(admin.connected).toBe(true); // still a valid user account, just no longer staff
+  });
+
+  it('disconnects a suspended staff socket instead of delivering to it', async () => {
+    const [alice, admin] = await Promise.all([join('alice'), join('root')]);
+    const seen: unknown[] = [];
+    admin.on('chat:message', (m) => seen.push(m));
+    users.all.set('root', { role: 'admin', email: 'root@example.com', suspendedUntil: Date.now() + 60_000 });
+    const gone = new Promise((r) => admin.once('disconnect', r));
+    await send(alice, { text: 'secret' });
+    await gone;
+    expect(seen).toHaveLength(0);
+  });
+
+  it('still delivers to staff who keep their role', async () => {
+    const [alice, admin, helper] = await Promise.all([join('alice'), join('root'), join('helper')]);
+    const got = Promise.all([messageWith(admin, 'hello staff'), messageWith(helper, 'hello staff')]);
+    await send(alice, { text: 'hello staff' });
+    await got;
+  });
+
   it('disconnects a suspended account that tries to chat', async () => {
     const alice = await join('alice');
     users.all.set('alice', { role: 'user', suspendedUntil: Date.now() + 60_000 });
