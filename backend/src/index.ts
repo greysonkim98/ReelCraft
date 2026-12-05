@@ -99,6 +99,16 @@ realtime = attachRealtime(server, {
   logger,
 });
 
+// runtimeConfig in Firestore is the source of truth: create any missing doc from the defaults once.
+admin
+  .ensureRuntimeConfig()
+  .then((created) => {
+    if (created.length) logger.info({ created }, 'Seeded missing runtimeConfig documents.');
+  })
+  .catch((err: unknown) =>
+    logger.error({ err }, 'Could not seed runtimeConfig; backend defaults stay in effect.'),
+  );
+
 server.listen(env.PORT, () => {
   logger.info(
     `ReelCraft backend listening on :${env.PORT} (${env.NODE_ENV}, store=${useMemory ? 'memory' : 'firestore'})`,

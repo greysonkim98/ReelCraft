@@ -21,7 +21,11 @@ Google and email/password login are supported on `/login`. Never store account p
 
 ## Runtime limits
 
-`runtimeConfig/limits` stores `limits`, `version`, and `updatedAt`. Until initialized, values come from backend environment defaults. Saving changes takes effect on new requests without a process restart and preserves daily counters.
+Firestore is the source of truth for every limit. On startup the backend creates `runtimeConfig/limits` and `runtimeConfig/adminLimits` from its defaults (environment variables and `DEFAULT_LIMITS`) if either document is missing; existing documents are never overwritten. After that the defaults only stand in for a field that is missing or invalid (wrong type, out of range), so a mistyped console edit cannot block everyone or remove a cap. Saving changes takes effect on new requests without a process restart and preserves daily counters.
+
+`runtimeConfig/limits` stores `limits`, `version`, and `updatedAt`.
+
+`runtimeConfig/adminLimits` stores `aiPerUserPerDay` (edited in the Firebase console). It replaces the per-account quota for admin accounts (default 100), which still count toward `globalDailyAiCap`.
 
 - `aiPerUserPerDay` and `globalDailyAiCap`: transactional AI quotas, reset at 00:00 UTC. Zero pauses generation.
 - `ipDailyCap`: transactional shared-IP quota. Zero disables it; enabling it requires `IP_HASH_SALT` and a correctly configured trusted proxy. IP counters are collected while this cap is enabled.
@@ -36,6 +40,7 @@ The editor refreshes these controls before performing work. The old illustrative
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `users/{uid}`                     | Existing profile and role; adds `version`, `reason`, suspension/deactivation timestamps and operator role for support restrictions |
 | `runtimeConfig/limits`            | Versioned runtime limits                                                                                                           |
+| `runtimeConfig/adminLimits`       | Versioned per-account AI quota for admin accounts                                                                                  |
 | `adminAudit/{id}`                 | Actor UID/email/role, action, target, reason, before/after, server timestamp in milliseconds                                       |
 | `networkRestrictions/{ipHash}`    | Block expiration in milliseconds, reason, version                                                                                  |
 | `dailyStats`                      | Existing per-account, global and optional per-IP AI counters                                                                       |
@@ -53,8 +58,7 @@ All paths below are under `/api/v1` and require a Firebase ID token.
 - `GET /admin/ips?day=&limit=&cursor=`: daily network summaries.
 - `GET /admin/ips/:hash?day=&limit=&cursor=`: account membership and current restriction.
 - `PUT /admin/ips/:hash/restriction`: `blocked`, `days`, `reason`, current `version`. A block affects AI requests from all accounts sharing the hash, including verified accounts; it does not block login or project retrieval.
-- `GET /admin/settings`, `PUT /admin/settings`: settings read/update; update body contains complete `limits`, `version`, and `reason`.
-- `GET /admin/audit?limit=50&cursor=`: newest management events. The UI explicitly labels its text search as a search of loaded events.
+- `GET /admin/settings`, `PUT /admin/settings`: settings read/update; update body contains complete `limits`, `version`, and `reason`.- `GET /admin/audit?limit=50&cursor=`: newest management events. The UI explicitly labels its text search as a search of loaded events.
 - `GET /config`: effective runtime settings for any active signed-in creator.
 
 ## Validation

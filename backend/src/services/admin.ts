@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { FieldPath, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import {
   DEFAULT_LIMITS,
+  adminLimitsSchema,
+  runtimeLimitsSchema,
+  type AdminLimits,
   type AdminPage,
   type AdminUser,
   type AuditEntry,
@@ -76,9 +79,31 @@ export function assertOperator(data: Data | null, adminOnly = false): asserts da
 const conflict = () =>
   new AppError(409, 'CONFLICT', 'This record changed. Refresh it before saving again.');
 
-export function createAdminStore(storage: AdminStorage, defaults: RuntimeLimits) {
+const LIMITS_PATH = 'runtimeConfig/limits';
+const ADMIN_LIMITS_PATH = 'runtimeConfig/adminLimits';
+
+/**
+ * `defaults` only seed runtimeConfig on first start (ensureRuntimeConfig) and stand in for a field
+ * that is missing or invalid; the values in Firestore are what the service enforces.
+ */
+export function createAdminStore(
+  storage: AdminStorage,
+  defaults: RuntimeLimits,
+  adminDefaults: AdminLimits = { aiPerUserPerDay: DEFAULT_LIMITS.adminAiPerUserPerDay },
+) {
+  // The doc can also be edited by hand in the console: a field of the wrong type (null, "5") would
+  // block everyone or nobody, so each invalid field falls back to its default.
+  const validLimits = (stored: unknown): RuntimeLimits => {
+    const raw = (stored && typeof stored === 'object' ? stored : {}) as Data;
+    const limits = { ...defaults };
+    for (const key of Object.keys(defaults) as (keyof RuntimeLimits)[]) {
+      const parsed = runtimeLimitsSchema.shape[key].safeParse(raw[key]);
+      if (parsed.success) limits[key] = parsed.data;
+    }
+    return limits;
+  };
   const settings = (data: Data | null): RuntimeSettings => ({
-    limits: { ...defaults, ...(data?.limits as Partial<RuntimeLimits> | undefined) },
+    limits: validLimits(data?.limits),
     version: Number(data?.version ?? 0),
     updatedAt: millis(data?.updatedAt),
   });
@@ -124,21 +149,33 @@ export function createAdminStore(storage: AdminStorage, defaults: RuntimeLimits)
     async authorize(uid: string, adminOnly = false) {
       assertOperator(await storage.get(`users/${uid}`), adminOnly);
     },
-    /** runtimeConfig/adminLimits: `{ aiPerUserPerDay: number }`, edited in the Firebase console. */
-    async getAdminLimits(): Promise<{ aiPerUserPerDay: number }> {
-      const value = (await storage.get('runtimeConfig/adminLimits'))?.aiPerUserPerDay;
-      return {
-        aiPerUserPerDay:
-          typeof value === 'number' && Number.isInteger(value) && value >= 0
-            ? value
-            : DEFAULT_LIMITS.adminAiPerUserPerDay,
-      };
+    /**
+     * Writes runtimeConfig/limits and runtimeConfig/adminLimits from the backend defaults when they
+     * do not exist yet, so Firestore holds every effective value. Existing docs are never touched.
+     */
+    async ensureRuntimeConfig(): Promise<string[]> {
+      return storage.transaction([LIMITS_PATH, ADMIN_LIMITS_PATH], ([limits, adminLimits]) => {
+        const now = Date.now();
+        const writes: Change[] = [];
+        if (!limits)
+          writes.push({ path: LIMITS_PATH, data: { limits: { ...defaults }, version: 1, updatedAt: now } });
+        if (!adminLimits)
+          writes.push({ path: ADMIN_LIMITS_PATH, data: { ...adminDefaults, version: 1, updatedAt: now } });
+        return { writes, result: writes.map((write) => write.path) };
+      });
+    },
+    /** runtimeConfig/adminLimits: `{ aiPerUserPerDay }`, edited in the Firebase console. */
+    async getAdminLimits(): Promise<AdminLimits> {
+      const parsed = adminLimitsSchema.shape.aiPerUserPerDay.safeParse(
+        (await storage.get(ADMIN_LIMITS_PATH))?.aiPerUserPerDay,
+      );
+      return { aiPerUserPerDay: parsed.success ? parsed.data : adminDefaults.aiPerUserPerDay };
     },
     async getSettings() {
-      return settings(await storage.get('runtimeConfig/limits'));
+      return settings(await storage.get(LIMITS_PATH));
     },
     async updateSettings(uid: string, limits: RuntimeLimits, version: number, reason: string) {
-      return audited(uid, 'runtimeConfig/limits', 'limits.updated', reason, true, (before) => {
+      return audited(uid, LIMITS_PATH, 'limits.updated', reason, true, (before) => {
         if (settings(before).version !== version) throw conflict();
         const data = { limits, version: version + 1, updatedAt: Date.now() };
         return {

@@ -86,6 +86,7 @@ Firestore stores edit metadata rather than source video files. Firebase Authenti
 | `networkVerifications/{id}`    | Expiration of verification scoped to an account and IP hash                                                 |
 | `networkRestrictions/{ipHash}` | Temporary AI request block, reason, expiration, version                                                     |
 | `runtimeConfig/limits`         | Versioned effective application limits                                                                      |
+| `runtimeConfig/adminLimits`    | Versioned per-account AI quota for admin accounts                                                           |
 | `adminAudit/{id}`              | Actor, action, target, reason, before/after values, timestamp                                               |
 
 Project CRUD is available through the authenticated API:
