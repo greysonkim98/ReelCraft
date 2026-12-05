@@ -16,6 +16,11 @@ export interface RuntimeSettings {
   version: number;
   updatedAt: number | null;
 }
+/** runtimeConfig/adminLimits: quotas for admin accounts (they still count toward globalDailyAiCap). */
+export const adminLimitsSchema = z
+  .object({ aiPerUserPerDay: z.number().int().min(0).max(10000) })
+  .strict();
+export type AdminLimits = z.infer<typeof adminLimitsSchema>;
 const reason = z.string().trim().min(3).max(500);
 export const userActionSchema = z.discriminatedUnion('action', [
   z

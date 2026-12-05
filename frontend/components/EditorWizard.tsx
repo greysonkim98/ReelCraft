@@ -300,13 +300,35 @@ export function EditorWizard() {
     return () => clearTimeout(timer);
   }, []);
 
-  useEffect(() => {
+  // The daily limit can change in runtimeConfig at any time (and resets at 00:00 UTC), so the
+  // allowance is re-read when the captions step opens and when the tab regains focus, not only once.
+  // A response older than the latest known usage (e.g. one that started before an AI run) is dropped.
+  const usageSeq = useRef(0);
+  const refreshUsage = useCallback(() => {
     if (!user) return;
+    const seq = ++usageSeq.current;
     void getToken()
       .then(getUsage)
-      .then(setUsage)
+      .then((data) => {
+        if (seq === usageSeq.current) setUsage(data);
+      })
       .catch(() => undefined);
   }, [user, getToken]);
+  useEffect(() => {
+    if (step === 4) refreshUsage();
+  }, [step, refreshUsage]);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshUsage();
+    };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refreshUsage]);
+  useEffect(() => refreshUsage(), [refreshUsage]);
 
   useEffect(() => {
     return () => {
@@ -510,6 +532,7 @@ export function EditorWizard() {
       setSegments((prev) =>
         prev.map((s) => ({ ...s, subtitle: byId.get(s.id) ?? s.subtitle, editedByUser: false })),
       );
+      usageSeq.current++;
       setUsage(res.usage);
       setMusicProjectId(res.projectId);
       reporterRef.current?.close();
@@ -525,7 +548,10 @@ export function EditorWizard() {
       const e = err as ApiError;
       if (e.code === 'DAILY_LIMIT') {
         const details = e.details as { usage?: UsageInfo } | undefined;
-        if (details?.usage) setUsage({ ...details.usage, remaining: 0 });
+        if (details?.usage) {
+          usageSeq.current++;
+          setUsage({ ...details.usage, remaining: 0 });
+        }
       }
       setAi({
         running: false,
