@@ -1,9 +1,15 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
-import { networkActionSchema, settingsUpdateSchema, userActionSchema } from '@reelcraft/shared';
+import {
+  chatThreadUidSchema,
+  networkActionSchema,
+  settingsUpdateSchema,
+  userActionSchema,
+} from '@reelcraft/shared';
 import { AppError } from '../lib/errors';
 import { currentUser } from '../services/auth';
 import type { AdminStore } from '../services/admin';
+import type { ChatStore } from '../services/chat';
 import { utcDay, type UsageStore } from '../services/usage';
 
 export const daySchema = z
@@ -27,6 +33,7 @@ export function createAdminRouter(
   usage: UsageStore,
   auth: RequestHandler,
   hasSalt: boolean,
+  chat?: ChatStore,
 ) {
   const router = Router();
   router.use(auth);
@@ -155,6 +162,25 @@ export function createAdminRouter(
           parse(networkActionSchema, req.body),
         ),
       );
+    }),
+  );
+  // Support chat: support and admin accounts both answer users. Live messages go over Socket.IO.
+  const chatStore = (): ChatStore => {
+    if (!chat) throw new AppError(503, 'UNAVAILABLE', 'Support chat is not configured.');
+    return chat;
+  };
+  router.get(
+    '/support/threads',
+    route(async (_req, res) => {
+      res.json({ threads: await chatStore().threads(100) });
+    }),
+  );
+  router.get(
+    '/support/threads/:uid/messages',
+    route(async (req, res) => {
+      const uid = parse(chatThreadUidSchema, req.params.uid);
+      const store = chatStore();
+      res.json({ thread: await store.thread(uid), messages: await store.messages(uid) });
     }),
   );
   return router;

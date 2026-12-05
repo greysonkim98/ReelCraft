@@ -18,6 +18,7 @@ import { createMemoryNetworkStore, type NetworkStore } from './services/networks
 import type { NetworkVerifier } from './services/networkVerification';
 import { createMemoryUserStore, type UserStore } from './services/users';
 import { createAdminStore, createMemoryAdminStorage, type AdminStore } from './services/admin';
+import type { ChatStore } from './services/chat';
 
 /** POST /ai/script can carry up to 3 grid JPEGs as base64. */
 const SCRIPT_BODY_LIMIT = '1mb';
@@ -36,6 +37,7 @@ export interface AppDeps {
   networks?: NetworkStore;
   networkVerifier?: NetworkVerifier;
   admin?: AdminStore;
+  chat?: ChatStore;
 }
 
 export function createApp({
@@ -52,6 +54,7 @@ export function createApp({
   networks,
   networkVerifier,
   admin,
+  chat,
 }: AppDeps): Express {
   const log = logger ?? pino({ level: env.NODE_ENV === 'test' ? 'silent' : 'info' });
   const app = express();
@@ -127,6 +130,7 @@ export function createApp({
       projects,
       users: userStore,
       admin: adminStore,
+      chat,
       notifier: notifier ?? noopNotifier,
       limits: {
         perUser: env.AI_PER_USER_PER_DAY,
