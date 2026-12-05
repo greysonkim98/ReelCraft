@@ -6,6 +6,7 @@ import { configureFirebase, parseServiceAccount } from './lib/firebase';
 import { createFirebaseVerifier } from './services/auth';
 import { createFirestoreProjectStore, createMemoryProjectStore } from './services/projects';
 import { attachRealtime, noopNotifier, type Notifier } from './services/realtime';
+import { createFirestoreChatStore, createMemoryChatStore } from './services/chat';
 import { createScriptService } from './services/script';
 import { createFirestoreUsageStore, createMemoryUsageStore } from './services/usage';
 import { createFirestoreNetworkStore, createMemoryNetworkStore } from './services/networks';
@@ -42,6 +43,7 @@ const networkVerifier = env.FIREBASE_WEB_APP_ID
   ? createNetworkVerifier(projectId, env.FIREBASE_WEB_APP_ID)
   : undefined;
 const users = useMemory ? createMemoryUserStore() : createFirestoreUserStore(projectId);
+const chat = useMemory ? createMemoryChatStore() : createFirestoreChatStore(projectId);
 const admin = createAdminStore(
   useMemory
     ? createMemoryAdminStorage(
@@ -85,12 +87,14 @@ const app = createApp({
   networks,
   networkVerifier,
   admin,
+  chat,
 });
 const server = createServer(app);
 realtime = attachRealtime(server, {
   verifier,
   projects,
   users,
+  chat,
   origins: env.CLIENT_ORIGIN.split(',').map((o) => o.trim()),
   logger,
 });

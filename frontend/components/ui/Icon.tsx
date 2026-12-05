@@ -27,7 +27,9 @@ export type IconName =
   | 'help'
   | 'sliders'
   | 'list'
-  | 'volume';
+  | 'volume'
+  | 'chat'
+  | 'send';
 const paths: Record<IconName, string> = {
   grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   film: 'M4 3h16v18H4z M4 7h16 M4 17h16 M8 3v4 M16 3v4 M8 17v4 M16 17v4',
@@ -60,6 +62,8 @@ const paths: Record<IconName, string> = {
     'M4 3v8 M4 15v6 M2 11h4v4H2z M12 3v3 M12 10v11 M10 6h4v4h-4z M20 3v12 M20 19v2 M18 15h4v4h-4z',
   list: 'M8 5h13 M8 12h13 M8 19h13 M3 5h.01 M3 12h.01 M3 19h.01',
   volume: 'm3 9 5 0 5-5v16l-5-5H3V9 M16 8a6 6 0 0 1 0 8 M19 5a10 10 0 0 1 0 14',
+  chat: 'M4 4h16v12H9l-5 4V4 M8 9h8 M8 12h5',
+  send: 'M22 2 11 13 M22 2l-7 20-4-9-9-4 20-7',
 };
 export function Icon({
   name,

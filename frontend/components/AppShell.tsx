@@ -10,11 +10,13 @@ const creatorLinks: { href: string; label: string; icon: IconName }[] = [
   { href: '/projects', label: 'My projects', icon: 'grid' },
   { href: '/styles', label: 'Style library', icon: 'sliders' },
   { href: '/usage', label: 'My usage', icon: 'activity' },
+  { href: '/support', label: 'Support chat', icon: 'chat' },
 ];
 const adminLinks: { href: string; label: string; icon: IconName }[] = [
   { href: '/admin', label: 'Overview', icon: 'grid' },
   { href: '/admin/users', label: 'Users & access', icon: 'users' },
   { href: '/admin/ips', label: 'IP activity', icon: 'globe' },
+  { href: '/admin/chat', label: 'User chats', icon: 'chat' },
   { href: '/admin/settings', label: 'Runtime limits', icon: 'sliders' },
   { href: '/admin/audit', label: 'Audit log', icon: 'list' },
 ];

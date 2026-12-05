@@ -49,6 +49,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Support chat (supportThreads/{uid} and its messages): server only. Users and staff read it
+    // through the API and Socket.IO, which check the account and the staff role.
+    match /supportThreads/{threadId=**} {
+      allow read, write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

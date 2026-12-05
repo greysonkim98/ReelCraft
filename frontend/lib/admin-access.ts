@@ -6,7 +6,7 @@ export function canAccessAdminPage(role: Role | null, pathname: string): boolean
   if (role !== 'support') return false;
   return (
     pathname === '/admin' ||
-    ['/admin/users', '/admin/ips'].some(
+    ['/admin/users', '/admin/ips', '/admin/chat'].some(
       (path) => pathname === path || pathname.startsWith(`${path}/`),
     )
   );

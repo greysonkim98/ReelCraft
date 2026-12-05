@@ -24,6 +24,7 @@ import type { ScriptService } from '../services/script';
 import { utcDay, type UsageLimits, type UsageStore } from '../services/usage';
 import type { UserStore } from '../services/users';
 import type { AdminStore } from '../services/admin';
+import type { ChatStore } from '../services/chat';
 import { createAdminRouter } from './admin';
 
 export interface RouterDeps extends NetworkDeps {
@@ -39,6 +40,7 @@ export interface RouterDeps extends NetworkDeps {
   ipHashSalt?: string;
   networkVerifier?: NetworkVerifier;
   admin: AdminStore;
+  chat?: ChatStore;
 }
 
 const DAILY_LIMIT_MESSAGES = {
@@ -371,6 +373,21 @@ export function createApiRouter(deps: RouterDeps): Router {
     },
   );
 
-  router.use('/admin', createAdminRouter(deps.admin, deps.usage, auth, !!deps.ipHashSalt));
+  // Support chat history for the signed-in user. Sending happens over Socket.IO ("chat:send").
+  router.get('/support/messages', auth, async (_req, res, next) => {
+    try {
+      if (!deps.chat) throw new AppError(503, 'UNAVAILABLE', 'Support chat is not configured.');
+      const { uid } = currentUser(res);
+      res.set('Cache-Control', 'no-store');
+      res.json({ thread: await deps.chat.thread(uid), messages: await deps.chat.messages(uid) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.use(
+    '/admin',
+    createAdminRouter(deps.admin, deps.usage, auth, !!deps.ipHashSalt, deps.chat),
+  );
   return router;
 }

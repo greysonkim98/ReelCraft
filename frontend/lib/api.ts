@@ -16,6 +16,8 @@ import type {
   NetworkRestriction,
   NetworkDetails,
   AdminOverview,
+  ChatMessage,
+  ChatThread,
 } from '@reelcraft/shared';
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
@@ -139,6 +141,20 @@ export const changeNetworkRestriction = (token: string, hash: string, action: Ne
     method: 'PUT',
     body: JSON.stringify(action),
   });
+
+/** The signed-in user's conversation with support. New messages are sent over Socket.IO. */
+export const getSupportMessages = (token: string) =>
+  request<{ thread: ChatThread | null; messages: ChatMessage[] }>('/support/messages', {
+    token,
+    cache: 'no-store',
+  });
+export const getSupportThreads = (token: string) =>
+  request<{ threads: ChatThread[] }>('/admin/support/threads', { token, cache: 'no-store' });
+export const getSupportThreadMessages = (token: string, uid: string) =>
+  request<{ thread: ChatThread | null; messages: ChatMessage[] }>(
+    `/admin/support/threads/${encodeURIComponent(uid)}/messages`,
+    { token, cache: 'no-store' },
+  );
 
 export const searchMusic = (token: string, term: string) =>
   request<{ tracks: import('@reelcraft/shared').MusicTrack[]; collectionFallback?: boolean }>(
